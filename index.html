@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sensi Save - Login Required</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%);color:#fff;font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:20px}
+.screen{display:none;width:100%;max-width:400px}
+.screen.active{display:block}
+.box{background:#1e293b;padding:25px;border-radius:16px;border:1px solid #334155;box-shadow:0 8px 32px rgba(0,0,0,0.4)}
+h2{color:#25D366;text-align:center;margin-bottom:20px}
+input{width:100%;background:#0f172a;border:1px solid #334155;color:#fff;padding:14px;border-radius:10px;font-size:14px;margin-bottom:12px;outline:none}
+input:focus{border-color:#25D366}
+.btn{background:linear-gradient(135deg, #25D366 0%, #20BA5A 100%);color:#fff;border:none;padding:14px;width:100%;border-radius:10px;font-weight:700;cursor:pointer;font-size:15px;margin-top:8px;box-shadow:0 4px 12px rgba(37,211,102,0.3)}
+.btn:active{transform:scale(0.97)}
+.btn-google{background:#4285F4}
+.row{margin:18px 0}
+.row label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;color:#cbd5e1}
+.row input[type=range]{width:100%;height:6px;background:#0f172a;border-radius:5px;-webkit-appearance:none}
+.row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:#25D366;border-radius:50%;cursor:pointer}
+.card{background:#0f172a;padding:18px;border-radius:12px;text-align:center;border:1px solid #334155;margin-top:10px}
+.card h3{color:#25D366;font-size:24px}
+.top{display:flex;gap:10px}
+.top input{flex:1}
+.saved-item{background:#0f172a;padding:12px;border-radius:8px;margin-top:10px;border:1px solid #334155;display:flex;justify-content:space-between;align-items:center}
+.saved-item small{color:#94a3b8}
+.logout{color:#f87171;font-size:13px;text-align:center;margin-top:15px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<!-- SCREEN 1: LOGIN -->
+<div class="screen active" id="login">
+  <div class="box">
+    <h2>Login to Save Sensi</h2>
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Password">
+    <button class="btn" onclick="login()">Login</button>
+    <button class="btn" onclick="signup()">Sign Up</button>
+    <button class="btn btn-google" onclick="googleLogin()">Continue with Google</button>
+  </div>
+</div>
+
+<!-- SCREEN 2: GENERATOR -->
+<div class="screen" id="gen">
+  <div class="box">
+    <h2>Generate + Save</h2>
+    <div class="top">
+      <input type="text" id="phone" placeholder="Enter phone name">
+      <button class="btn" style="width:auto;padding:14px 20px" onclick="gen()">GENERATE</button>
+    </div>
+
+    <div class="row"><label>GENERAL <span id="g">100</span></label><input type="range" id="general" min="80" max="110" value="100"></div>
+    <div class="row"><label>RED DOT <span id="r">95</span></label><input type="range" id="reddot" min="85" max="110" value="95"></div>
+    <div class="row"><label>2X SCOPE <span id="x2">90</span></label><input type="range" id="scope2x" min="80" max="105" value="90"></div>
+    <div class="row"><label>4X SCOPE <span id="x4">85</span></label><input type="range" id="scope4x" min="75" max="100" value="85"></div>
+    
+    <div class="card">
+      <small>DPI</small>
+      <h3 id="dpi">N/A</h3>
+    </div>
+    
+    <button class="btn" onclick="saveSensi()">💾 Save This Sensi</button>
+    
+    <h2 style="margin-top:25px;font-size:18px">Your Saved Sensi</h2>
+    <div id="savedList"></div>
+    
+    <div class="logout" onclick="logout()">Logout</div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// 1. REPLACE THIS WITH YOUR FIREBASE CONFIG
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+window.showScreen = (id) => {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+onAuthStateChanged(auth, user => {
+  if(user){
+    showScreen('gen');
+    loadSaved();
+  } else {
+    showScreen('login');
+  }
+});
+
+window.login = async () => {
+  let email = document.getElementById('email').value;
+  let pass = document.getElementById('password').value;
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch(e) { alert(e.message) }
+}
+
+window.signup = async () => {
+  let email = document.getElementById('email').value;
+  let pass = document.getElementById('password').value;
+  try {
+    await createUserWithEmailAndPassword(auth, email, pass);
+  } catch(e) { alert(e.message) }
+}
+
+window.googleLogin = async () => {
+  try {
+    await signInWithPopup(auth, provider);
+  } catch(e) { alert(e.message) }
+}
+
+window.logout = () => signOut(auth);
+
+// Your existing gen code
+['general','reddot','scope2x','scope4x'].forEach(id=>{
+  document.getElementById(id).oninput = e => {
+    let short = id=='general'?'g':id=='reddot'?'r':id=='scope2x'?'x2':'x4';
+    document.getElementById(short).textContent = e.target.value;
+  }
+});
+
+function randSeed(seed, min, max){
+  let x = Math.sin(seed) * 10000;
+  return Math.floor((x - Math.floor(x)) * (max - min + 1)) + min;
+}
+
+window.gen = () => {
+  let phone = document.getElementById('phone').value.trim().toLowerCase();
+  if(!phone){ alert('Enter phone name first'); return; }
+  let seed = phone.split('').reduce((a,b)=>a+b.charCodeAt(0),0);
+  set('general', randSeed(seed+1, 95, 110));
+  set('reddot', randSeed(seed+2, 90, 105));
+  set('scope2x', randSeed(seed+3, 85, 100));
+  set('scope4x', randSeed(seed+4, 80, 95));
+  document.getElementById('dpi').textContent = randSeed(seed+5, 650, 800);
+}
+
+function set(id,val){
+  document.getElementById(id).value = val;
+  let short = id=='general'?'g':id=='reddot'?'r':id=='scope2x'?'x2':'x4';
+  document.getElementById(short).textContent = val;
+}
+
+// Save to Firebase
+window.saveSensi = async () => {
+  let user = auth.currentUser;
+  if(!user) return;
+  
+  let data = {
+    phone: document.getElementById('phone').value,
+    general: document.getElementById('general').value,
+    reddot: document.getElementById('reddot').value,
+    scope2x: document.getElementById('scope2x').value,
+    scope4x: document.getElementById('scope4x').value,
+    dpi: document.getElementById('dpi').textContent,
+    date: new Date().toLocaleDateString()
+  };
+  
+  let ref = doc(db, "users", user.uid);
+  await setDoc(ref, { sensi: arrayUnion(data) }, { merge: true });
+  alert('Saved! ✅');
+  loadSaved();
+}
+
+// Load saved
+async function loadSaved() {
+  let user = auth.currentUser;
+  if(!user) return;
+  let ref = doc(db, "users", user.uid);
+  let snap = await getDoc(ref);
+  if(snap.exists()){
+    let list = snap.data().sensi || [];
+    document.getElementById('savedList').innerHTML = list.map(s=>`
+      <div class="saved-item">
+        <div>
+          <b>${s.phone}</b><br>
+          <small>DPI: ${s.dpi} | Gen: ${s.general}</small>
+        </div>
+        <small>${s.date}</small>
+      </div>
+    `).join('');
+  }
+}
+</script>
+</body>
+</html>
